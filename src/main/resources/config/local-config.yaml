@@ -2,28 +2,30 @@ aws:
   accesskey: "${AWS_ACCESS_KEY}"
   secretkey: "${AWS_SECRET_ACCESS_KEY}"
   region: "ap-southeast-2"
- 
- 
+
 db:
- sf:
-  name: "TICPWBD-IC44792"
-  warehouse: "COMPUTE_WH"
-  database: "MYDATABASE"
-  schema: "PUBLIC"
-  user: "MYDB"
-  password: "Mydb@123456789"
-  role: "ACCOUNTADMIN"
-  
+  sf:
+    name: "TICPWBD-IC44792"
+    warehouse: "COMPUTE_WH"
+    database: "MYDATABASE"
+    schema: "PUBLIC"
+    user: "MYDB"
+    password: "${SNOWFLAKE_PASSWORD}"
+    role: "ACCOUNTADMIN"
+
 http:
- requester:
-  host: "api.ultramsg.com"
-  method: "POST"
-  path: "/instance184029/messages/chat"
-  
+  requester:
+    host: "api.ultramsg.com"
+    method: "POST"
+    path: "/instance184029/messages/chat"
+
+ultramsg:
+  token: "${ULTRAMSG_TOKEN}"
+
 email:
- host: "smtp.gmail.com"
- port: "587"
- username: "narsingbeesetti06@gmail.com"
- password: "ajfq nryi lwjh zhev"
- key: "mail.smtp.starttls.enable"
- value: "true"
+  host: "smtp.gmail.com"
+  port: "587"
+  username: "narsingbeesetti06@gmail.com"
+  password: "${SMTP_PASSWORD}"
+  key: "mail.smtp.starttls.enable"
+  value: "true"
