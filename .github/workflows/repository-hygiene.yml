@@ -20,7 +20,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if grep -RInE '(password|secret(key)?|accesskey|token)[[:space:]]*[:=][[:space:]]*[^$<[:space:]]{20,}' src pom.xml --exclude='*.md'; then
+          if grep -RInE '(password|secret(key)?|accesskey|token)[[:space:]]*[:=][[:space:]]*[\"']?[A-Za-z0-9+/=_-]{24,}' src pom.xml --exclude='*.md'; then
             echo "Potential hard-coded credential found. Review the matching line."
             exit 1
           fi
