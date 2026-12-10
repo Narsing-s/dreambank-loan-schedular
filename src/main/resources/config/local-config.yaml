@@ -8,13 +8,13 @@ aws:
 
 db:
   sf:
-    name: "TICPWBD-IC44792"
-    warehouse: "COMPUTE_WH"
-    database: "MYDATABASE"
-    schema: "PUBLIC"
-    user: "MYDB"
+    name: "${SNOWFLAKE_ACCOUNT}"
+    warehouse: "${SNOWFLAKE_WAREHOUSE}"
+    database: "${SNOWFLAKE_DATABASE}"
+    schema: "${SNOWFLAKE_SCHEMA}"
+    user: "${SNOWFLAKE_USERNAME}"
     password: "${SNOWFLAKE_PASSWORD}"
-    role: "ACCOUNTADMIN"
+    role: "${SNOWFLAKE_ROLE}"
 
 http:
   requester:
