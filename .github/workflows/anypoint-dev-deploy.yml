@@ -49,8 +49,8 @@ jobs:
       ANYPOINT_CLIENT_ID: ${{ secrets.ANYPOINT_CLIENT_ID }}
       ANYPOINT_CLIENT_SECRET: ${{ secrets.ANYPOINT_CLIENT_SECRET }}
       ANYPOINT_ORG_ID: ${{ secrets.ANYPOINT_ORG_ID }}
-      SNOWFLAKE_PASSWORD: ${{ secrets.SNOWFLAKE_PASSWORD || 'NOT_CONFIGURED' }}
-      SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD || 'NOT_CONFIGURED' }}
+      SNOWFLAKE_PASSWORD: ${{ secrets.SNOWFLAKE_PASSWORD }}
+      SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
       AWS_ACCESS_KEY: ${{ secrets.AWS_ACCESS_KEY || 'NOT_CONFIGURED' }}
       AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY || 'NOT_CONFIGURED' }}
       ULTRAMSG_TOKEN: ${{ secrets.ULTRAMSG_TOKEN || 'NOT_CONFIGURED' }}
@@ -75,13 +75,13 @@ jobs:
           REPLICA_VCORES: ${{ inputs.vcores }}
         run: |
           set -euo pipefail
-          for name in ANYPOINT_CLIENT_ID ANYPOINT_CLIENT_SECRET ANYPOINT_ORG_ID; do
+          for name in ANYPOINT_CLIENT_ID ANYPOINT_CLIENT_SECRET ANYPOINT_ORG_ID SNOWFLAKE_PASSWORD SMTP_PASSWORD; do
             if [[ -z "${!name:-}" ]]; then
               echo "::error::Required Anypoint deployment secret $name is missing."
               exit 1
             fi
           done
-          for name in SNOWFLAKE_PASSWORD SMTP_PASSWORD AWS_ACCESS_KEY AWS_SECRET_ACCESS_KEY ULTRAMSG_TOKEN; do
+          for name in AWS_ACCESS_KEY AWS_SECRET_ACCESS_KEY ULTRAMSG_TOKEN; do
             if [[ -z "${!name:-}" ]]; then
               echo "::warning::Optional integration secret $name is not configured. Deployment can proceed, but the related integration must not be used."
             fi
