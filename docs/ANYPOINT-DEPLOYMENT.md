@@ -1,61 +1,55 @@
-# Anypoint CloudHub 2.0 deployment readiness
+# Anypoint CloudHub 2.0 deployment
 
-## Current status
+## Current deployment workflow
 
-The repository is prepared for build validation, but deployment is intentionally not automated yet. The Mule flow is scheduler-driven and reads/writes Snowflake data. It also contains email, SMS and WhatsApp notification routes. Do not deploy it into a live environment until the DEV database and notification destinations have been verified.
+The repository now contains two separate workflows:
 
-## Security actions required
+- `.github/workflows/mule-build.yml` — build validation only.
+- `.github/workflows/anypoint-dev-deploy.yml` — manual CloudHub 2.0 DEV deployment.
 
-Credentials were previously committed in application configuration. Treat every exposed value as compromised and rotate/revoke it at its provider:
+The deployment workflow is deliberately manual. It requires an explicit `yes` confirmation, the exact existing CloudHub 2.0 target name, and a replica size selected by the operator. It does not create a target or capacity.
 
-- Snowflake password and any exposed account credentials
-- Gmail/SMTP app password
-- UltraMsg API token
-- Any AWS access key/secret that was ever committed
+## Scheduler safety
 
-The configuration file now uses placeholders for Snowflake, SMTP and UltraMsg credentials. Supply values through the Anypoint secure application properties or an approved secret manager. Never add real values to GitHub files, workflow YAML, issues, or chat.
+The loan scheduler is disabled by default in `src/main/resources/config/local-config.yaml`:
 
-## GitHub Actions build
+```yaml
+scheduler:
+  enabled: "false"
+```
 
-The workflow at `.github/workflows/mule-build.yml` runs a Java 17 Maven package build. It does not deploy or create infrastructure.
+The Mule flow checks this property before reading or writing Snowflake records or sending email, SMS, or WhatsApp notifications. Do not set it to true until the DEV database contains synthetic test records and all notification destinations are test-only. A successful deployment does not mean the loan processing job has been activated.
 
-## CloudHub 2.0 deployment prerequisites
+## GitHub Actions secrets
 
-Before enabling a deployment workflow, obtain and verify:
-
-1. Anypoint Connected App client ID and client secret with the permissions required to deploy to the selected DEV environment.
-2. Anypoint business group/organization ID and DEV environment ID.
-3. Existing CloudHub 2.0 private-space/shared-space target and region, plus confirmation that the organization already has capacity.
-4. A unique application name.
-5. DEV-only Snowflake credentials and schema containing synthetic test records.
-6. Rotated SMTP, AWS SNS and UltraMsg credentials if those channels are required.
-7. Explicit approval of the CloudHub 2.0 capacity/cost and the scheduler's database write behavior.
-
-Recommended GitHub Actions secret names:
+Add these under **Settings → Secrets and variables → Actions → Repository secrets**:
 
 - `ANYPOINT_CLIENT_ID`
 - `ANYPOINT_CLIENT_SECRET`
-- `ANYPOINT_ORG_ID`
-- `ANYPOINT_ENV_ID`
-- `SNOWFLAKE_PASSWORD`
-- `SMTP_PASSWORD`
-- `AWS_ACCESS_KEY`
-- `AWS_SECRET_ACCESS_KEY`
-- `ULTRAMSG_TOKEN`
+- `ANYPOINT_ORG_ID` — the business group/organization ID used for deployment
+- `ANYPOINT_ENV_ID` — the non-production DEV environment ID
+- `SNOWFLAKE_PASSWORD` — DEV-only Snowflake credential
+- `SMTP_PASSWORD` — test SMTP credential
+- `AWS_ACCESS_KEY` — test AWS access key, if SNS connector configuration requires it
+- `AWS_SECRET_ACCESS_KEY` — matching AWS secret
+- `ULTRAMSG_TOKEN` — test UltraMsg token
 
-Use GitHub Environment protection for `dev` and restrict deployment permissions. Do not put credentials in workflow inputs.
+The workflow authenticates with the Connected App, looks up the configured environment by ID, and stops if Anypoint reports it as a production environment. The Connected App needs the permissions required to read the environment and deploy applications through Runtime Manager. Use least privilege.
 
-## Pre-deployment safety checks
+## Run the DEV deployment
 
-- Confirm the target is DEV, not PROD.
-- Confirm Snowflake points only to a DEV database/schema with synthetic records.
-- Confirm the scheduler frequency and expected write volume.
-- Confirm notification recipients are test addresses and test phone numbers.
-- Confirm that customer-facing notification routes are disabled until separately approved.
-- Confirm existing Anypoint capacity; do not provision a new paid target or replica without approval.
-- Run MUnit tests and inspect the generated Mule artifact.
-- After deployment, verify application state and logs before enabling scheduled processing.
+1. Confirm that the target environment is non-production and that the Connected App can deploy there.
+2. Confirm that the exact CloudHub 2.0 target already exists and that the selected replica size is covered by existing capacity. Do not create paid capacity.
+3. Confirm that the Snowflake account/database/schema and notification credentials are DEV/test-only.
+4. Open **Actions → Deploy MuleSoft App to Anypoint DEV → Run workflow**.
+5. Select `yes`, enter the exact CloudHub 2.0 deployment target name, select a vCore size already covered by your capacity, and run.
+6. Verify the application state and logs in Anypoint Runtime Manager. The scheduler should remain disabled.
 
-## Why deployment is not dispatched by the build workflow
+## Important safety and security notes
 
-A successful Maven package is not proof that the application can safely run. The current flow has side effects (database inserts and external notifications), and the repository alone does not establish the DEV environment, target, capacity, or valid rotated credentials. The CI workflow therefore validates packaging only.
+- The workflow does not deploy to production; it rejects an environment whose `isProduction` flag is true.
+- The workflow does not enable scheduler execution.
+- The app still contains customer-facing email/SMS/WhatsApp routes. Keep the scheduler disabled until these are separately reviewed and test recipients are configured.
+- The project configuration uses placeholders for Snowflake, SMTP, AWS, and UltraMsg secrets. The deployment workflow supplies them as secure application properties.
+- Previously committed credentials may remain in Git history. Rotate/revoke every exposed password, token, and key at its provider; changing the latest files does not erase old Git history.
+- CloudHub 2.0 usage may incur charges. The workflow does not create new infrastructure, but deployment consumes the selected target's capacity. Do not run unless existing capacity and costs have been confirmed.
