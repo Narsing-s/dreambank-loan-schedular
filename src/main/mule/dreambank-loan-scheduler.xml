@@ -305,7 +305,7 @@ var customer = vars.customer
 								<http:query-params><![CDATA[#[output application/json
 ---
 {
-	token : "s4gyjlv0audzesjd"
+	token : p("ultramsg.token")
 }]]]></http:query-params>
 							</http:request>
 							<logger level="INFO" doc:name="UltraMsg Response" doc:id="b851c092-583a-4bcf-8117-63f69d003e73" message="#[write(payload,'application/json')]" />
