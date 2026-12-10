@@ -21,9 +21,10 @@ on:
         required: false
         type: string
       target:
-        description: "Exact existing CloudHub 2.0 deployment target (shared/private space target name)"
+        description: "CloudHub 2.0 Shared Space target for US East (Ohio)"
         required: true
         type: string
+        default: "Cloudhub-US-East-2"
       vcores:
         description: "Replica size already covered by your existing Anypoint capacity"
         required: true
