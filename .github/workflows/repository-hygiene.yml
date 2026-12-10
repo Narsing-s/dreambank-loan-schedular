@@ -25,7 +25,7 @@ jobs:
           import sys
 
           patterns = re.compile(
-              r"""(?i)\\b(password|secret(?:key)?|accesskey|token)\\b\\s*[:=]\\s*["']?([^"'\\s,<>]+)"""
+              r"""(?i)\b(password|secret(?:key)?|accesskey|token)\b\s*[:=]\s*["']?([^"'\s,<>]+)"""
           )
           ignored = {".git", ".github/workflows/repository-hygiene.yml"}
           findings = []
@@ -48,7 +48,7 @@ jobs:
                           continue
                       findings.append(f"{path}:{number}: possible literal {match.group(1)}")
           if findings:
-              print("\\n".join(findings))
+              print("\n".join(findings))
               print("Potential hard-coded credential detected; review the matching lines.")
               sys.exit(1)
           print("No obvious hard-coded credential values detected.")
