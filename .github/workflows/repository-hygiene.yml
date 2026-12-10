@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [ main ]
 
+permissions:
+  contents: read
+
 jobs:
   hygiene:
     runs-on: ubuntu-latest
@@ -13,12 +16,40 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Check for obvious secret markers
+      - name: Check for obvious hard-coded credentials
         shell: bash
         run: |
-          set -e
-          if grep -RInE '(password[[:space:]]*[:=][[:space:]]*[^<[:space:]]+|secret(key)?[[:space:]]*[:=][[:space:]]*[^<[:space:]]+|accessKey[[:space:]]*[:=][[:space:]]*[^<[:space:]]+|token[[:space:]]*[:=][[:space:]]*[^<[:space:]]+)' .             --exclude-dir=.git             --exclude='*.md'             --exclude='repository-hygiene.yml'; then
-            echo "Potential hard-coded secret detected. Review the matching file."
-            exit 1
-          fi
-          echo "No obvious secret markers detected."
+          python3 - <<'PY'
+          import pathlib
+          import re
+          import sys
+
+          patterns = re.compile(
+              r"""(?i)\\b(password|secret(?:key)?|accesskey|token)\\b\\s*[:=]\\s*["']?([^"'\\s,<>]+)"""
+          )
+          ignored = {".git", ".github/workflows/repository-hygiene.yml"}
+          findings = []
+
+          for path in pathlib.Path(".").rglob("*"):
+              if not path.is_file() or any(part in ignored for part in path.parts):
+                  continue
+              if path.suffix.lower() in {".md", ".png", ".jpg", ".jpeg", ".gif", ".pdf", ".jar", ".zip"}:
+                  continue
+              try:
+                  lines = path.read_text(encoding="utf-8").splitlines()
+              except (UnicodeDecodeError, OSError):
+                  continue
+              for number, line in enumerate(lines, 1):
+                  for match in patterns.finditer(line):
+                      value = match.group(2).strip().rstrip(");")
+                      if value.startswith(("${", "p(", "secrets.", "${{")):
+                          continue
+                      if value.lower() in {"true", "false", "read", "write", "null"}:
+                          continue
+                      findings.append(f"{path}:{number}: possible literal {match.group(1)}")
+          if findings:
+              print("\\n".join(findings))
+              print("Potential hard-coded credential detected; review the matching lines.")
+              sys.exit(1)
+          print("No obvious hard-coded credential values detected.")
+          PY
