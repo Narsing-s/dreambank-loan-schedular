@@ -4,6 +4,7 @@
 
 - `.github/workflows/mule-build.yml` — build validation only.
 - `.github/workflows/anypoint-dev-deploy.yml` — manual deployment to the Anypoint environment selected at run time. The Actions display name is **Deploy MuleSoft App to Anypoint**.
+- `.github/workflows/blank.yml` — the single GitHub Pages deployment workflow; the duplicate Jekyll deployment workflow has been removed to prevent competing deployments.
 
 The deployment workflow supports any Anypoint environment that the Connected App can access, including Design, Sandbox/QA/UAT, and Production, subject to the platform's deployment support and permissions for that environment. Enter the environment ID at run time; it is no longer fixed to a repository secret. The workflow resolves the environment name through Anypoint before invoking the Mule Maven Plugin.
 
@@ -20,25 +21,28 @@ The Mule flow checks this property before reading or writing Snowflake records o
 
 ## GitHub Actions secrets
 
-Required for deployment (add under **Settings → Secrets and variables → Actions → Repository secrets**):
+Add secrets under **Settings → Secrets and variables → Actions → Repository secrets**.
+
+Required to authenticate and deploy:
 
 - `ANYPOINT_CLIENT_ID`
 - `ANYPOINT_CLIENT_SECRET`
 - `ANYPOINT_ORG_ID` — the organization/business group ID used for deployment
 
-Optional integration secrets (only needed before enabling the related processing):
+Integration secrets are optional for deployment because the scheduler is disabled by default. Missing values are passed as the non-secret placeholder `NOT_CONFIGURED`:
 
-- `SNOWFLAKE_PASSWORD`
-- `SMTP_PASSWORD`
-- `AWS_ACCESS_KEY`
-- `AWS_SECRET_ACCESS_KEY`
-- `ULTRAMSG_TOKEN`
+- Snowflake: `SNOWFLAKE_ACCOUNT`, `SNOWFLAKE_WAREHOUSE`, `SNOWFLAKE_DATABASE`, `SNOWFLAKE_SCHEMA`, `SNOWFLAKE_USERNAME`, `SNOWFLAKE_ROLE`, `SNOWFLAKE_PASSWORD`
+- Email: `SMTP_PASSWORD`
+- Amazon SNS: `AWS_ACCESS_KEY`, `AWS_SECRET_ACCESS_KEY`
+- WhatsApp: `ULTRAMSG_TOKEN`
 
-If an optional integration secret is missing, the workflow supplies the non-secret placeholder `NOT_CONFIGURED` so the app can be packaged/deployed without pretending that the integration is configured. Those integrations will not authenticate or work until real credentials are added. The scheduler remains disabled, so loan processing and customer notifications must not be enabled until all required environment-specific credentials and test recipients are configured.
+Use the exact secret name `SNOWFLAKE_USERNAME` for the Snowflake login name. A Snowflake password by itself is not enough to connect to Snowflake. Configure the account, warehouse, database, schema, username, role, and password before enabling the scheduler. Configure SMTP and each notification provider before enabling its notification route.
 
-The previous fixed `ANYPOINT_ENV_ID` repository secret is no longer used. The workflow asks for an environment ID each time. The Connected App needs least-privilege permissions to read the chosen environment and deploy applications through Runtime Manager.
+The workflow always reads the latest configured values from GitHub Actions Secrets at deployment time and passes them as CloudHub 2.0 secure properties. It does not print secret values. Missing integration values do not block packaging/deployment, but the related integration is not ready to process real data.
 
-**Important:** These integration secrets are repository-wide. If Design, QA, and Production use different Snowflake accounts, mailboxes, AWS accounts, or messaging tokens, do not deploy with one shared set of credentials. Use environment-specific GitHub Environments/secrets or extend the workflow to select a matching secret set before deploying. Never use test credentials against production data or production customer-notification destinations by accident.
+The previous fixed `ANYPOINT_ENV_ID` repository secret is not used. Enter the environment ID at run time. The Connected App needs least-privilege permissions to read the selected environment and deploy applications through Runtime Manager.
+
+**Environment-specific credentials:** Repository secrets are shared across environments. If Design, DEV, QA, UAT, and Production use different Snowflake accounts or notification credentials, configure GitHub Environments with environment-scoped secrets and approvals before using production. Do not reuse test credentials against production data or real customer notification destinations.
 
 ## Run a deployment
 
