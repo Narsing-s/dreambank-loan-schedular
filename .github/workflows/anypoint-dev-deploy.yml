@@ -161,5 +161,5 @@ jobs:
           echo "Application: dreambank-loan-scheduler"
           echo "Environment: $ANYPOINT_ENVIRONMENT_NAME (production=$IS_PRODUCTION)"
           echo "Scheduler execution remains disabled by default (scheduler.enabled=false)."
-          echo "Missing Snowflake, SMTP, AWS SNS, or UltraMsg credentials do not block deployment; those integrations are not ready for use."
+          echo "Snowflake and SMTP credentials are required and were validated. AWS credentials and UltraMsg token are optional; those integrations must remain unused until configured."
           echo "Verify application state and logs in Anypoint Runtime Manager."
