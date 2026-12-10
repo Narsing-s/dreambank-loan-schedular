@@ -40,9 +40,24 @@ Use the exact secret name `SNOWFLAKE_USERNAME` for the Snowflake login name. A S
 
 The workflow always reads the latest configured values from GitHub Actions Secrets at deployment time and passes them as CloudHub 2.0 secure properties. It does not print secret values. Missing integration values do not block packaging/deployment, but the related integration is not ready to process real data.
 
-The previous fixed `ANYPOINT_ENV_ID` repository secret is not used. Enter the environment ID at run time. The Connected App needs least-privilege permissions to read the selected environment and deploy applications through Runtime Manager.
+The previous fixed `ANYPOINT_ENV_ID` repository secret is not used. Enter the environment ID at run time.
 
-**Environment-specific credentials:** Repository secrets are shared across environments. If Design, DEV, QA, UAT, and Production use different Snowflake accounts or notification credentials, configure GitHub Environments with environment-scoped secrets and approvals before using production. Do not reuse test credentials against production data or real customer notification destinations.
+## Fixing Anypoint HTTP 403 during deployment
+
+A successful token request and environment lookup do not prove that the Connected App can create CloudHub 2.0 applications. If Maven fails with `403 Forbidden` on the `/organizations/{orgId}/environments/{envId}/deployments` endpoint, the request reached Anypoint but the app lacks deployment authorization for that organization/environment, or its scope is assigned to a different business group/environment.
+
+In **Anypoint Platform → Access Management → Connected Apps**:
+
+1. Open the exact Connected App whose Client ID is stored in `ANYPOINT_CLIENT_ID`. Confirm it is enabled and uses **App acts on its own behalf (client credentials)**.
+2. Edit its scopes and grant the required permissions at the correct business group and selected environment. MuleSoft's CloudHub 2.0 deployment guidance lists these minimum permissions:
+   - **Business group:** Exchange Contributor and Read Runtime Fabrics.
+   - **Environment:** Create Applications, Read Applications, Manage Settings, Manage Application Data, and Delete Applications.
+3. The Connected App deployment guidance also calls out **CloudHub Organization Admin**, **Read Servers**, **View Environment**, and **View Organization** for CloudHub deployment. Ensure the corresponding Runtime Manager/organization scopes are granted where required by your tenant's current CloudHub 2.0 deployment flow.
+4. When assigning scopes, explicitly select the business group containing the value in `ANYPOINT_ORG_ID` and the exact Design environment ID used in the workflow. Saving scopes only at another business group or environment will not authorize this deployment.
+5. Save the Connected App changes. Keep the existing client ID/secret if the same app was edited. If a new app was created or the secret was rotated, update both GitHub secrets `ANYPOINT_CLIENT_ID` and `ANYPOINT_CLIENT_SECRET` together.
+6. Rerun the workflow. Do not change the environment ID to another environment merely to bypass a permission error.
+
+The HTTP 403 is not fixed by changing Snowflake, SMTP, AWS, or UltraMsg secrets, and the workflow must not bypass Anypoint authorization. If the app cannot be edited, ask an Anypoint Organization Administrator to grant the permissions above.
 
 ## Run a deployment
 
