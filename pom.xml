@@ -30,6 +30,28 @@
 				<version>${mule.maven.plugin.version}</version>
 				<extensions>true</extensions>
 				<configuration>
+
+					<cloudhub2Deployment>
+						<uri>https://anypoint.mulesoft.com</uri>
+						<provider>MC</provider>
+						<environment>${anypoint.environment}</environment>
+						<target>${anypoint.target}</target>
+						<muleVersion>${app.runtime}</muleVersion>
+						<applicationName>dreambank-loan-scheduler</applicationName>
+						<businessGroupId>${env.ANYPOINT_ORG_ID}</businessGroupId>
+						<connectedAppClientId>${env.ANYPOINT_CLIENT_ID}</connectedAppClientId>
+						<connectedAppClientSecret>${env.ANYPOINT_CLIENT_SECRET}</connectedAppClientSecret>
+						<connectedAppGrantType>client_credentials</connectedAppGrantType>
+						<replicas>1</replicas>
+						<vCores>${anypoint.vCores}</vCores>
+						<secureProperties>
+							<SNOWFLAKE_PASSWORD>${env.SNOWFLAKE_PASSWORD}</SNOWFLAKE_PASSWORD>
+							<SMTP_PASSWORD>${env.SMTP_PASSWORD}</SMTP_PASSWORD>
+							<AWS_ACCESS_KEY>${env.AWS_ACCESS_KEY}</AWS_ACCESS_KEY>
+							<AWS_SECRET_ACCESS_KEY>${env.AWS_SECRET_ACCESS_KEY}</AWS_SECRET_ACCESS_KEY>
+							<ULTRAMSG_TOKEN>${env.ULTRAMSG_TOKEN}</ULTRAMSG_TOKEN>
+						</secureProperties>
+					</cloudhub2Deployment>
 					<sharedLibraries>
 						<sharedLibrary>
 							<groupId>net.snowflake</groupId>
