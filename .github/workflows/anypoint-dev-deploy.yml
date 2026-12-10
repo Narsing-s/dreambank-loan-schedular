@@ -60,7 +60,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Set up Java 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
@@ -104,24 +104,43 @@ jobs:
           PRODUCTION_CONFIRMATION: ${{ inputs.confirm_production }}
         run: |
           set -euo pipefail
-          token_response="$(curl --fail --silent --show-error \
+
+          # Keep credential values out of logs. Capture HTTP status and a sanitized API error.
+          token_response_file="$(mktemp)"
+          token_status="$(curl --silent --show-error --output "$token_response_file" --write-out '%{http_code}' \
             --request POST "https://anypoint.mulesoft.com/accounts/api/v2/oauth2/token" \
             --header "Content-Type: application/x-www-form-urlencoded" \
             --data-urlencode "grant_type=client_credentials" \
             --data-urlencode "client_id=$ANYPOINT_CLIENT_ID" \
-            --data-urlencode "client_secret=$ANYPOINT_CLIENT_SECRET")"
-          access_token="$(jq -r '.access_token // empty' <<< "$token_response")"
-          if [[ -z "$access_token" ]]; then
-            echo "::error::Anypoint Connected App authentication did not return an access token."
+            --data-urlencode "client_secret=$ANYPOINT_CLIENT_SECRET" || true)"
+          if [[ "$token_status" != "200" ]]; then
+            api_error="$(jq -r '.error_description // .message // .error // "No error details returned"' "$token_response_file" 2>/dev/null || true)"
+            echo "::error::Anypoint token request failed (HTTP ${token_status:-unknown}). Check that ANYPOINT_CLIENT_ID and ANYPOINT_CLIENT_SECRET are the current Connected App credentials, that the app is enabled, and that it uses the client_credentials grant. API detail: ${api_error:0:300}"
+            rm -f "$token_response_file"
             exit 1
           fi
-          env_response="$(curl --fail --silent --show-error \
+          access_token="$(jq -r '.access_token // empty' "$token_response_file")"
+          rm -f "$token_response_file"
+          if [[ -z "$access_token" ]]; then
+            echo "::error::Anypoint token endpoint returned HTTP 200 but no access_token."
+            exit 1
+          fi
+
+          env_response_file="$(mktemp)"
+          env_status="$(curl --silent --show-error --output "$env_response_file" --write-out '%{http_code}' \
             --header "Authorization: Bearer $access_token" \
-            "https://anypoint.mulesoft.com/accounts/api/organizations/$ANYPOINT_ORG_ID/environments/$DEPLOY_ENVIRONMENT_ID")"
-          env_name="$(jq -r '.name // empty' <<< "$env_response")"
-          is_production="$(jq -r '.isProduction // true' <<< "$env_response")"
+            "https://anypoint.mulesoft.com/accounts/api/organizations/$ANYPOINT_ORG_ID/environments/$DEPLOY_ENVIRONMENT_ID" || true)"
+          if [[ "$env_status" != "200" ]]; then
+            api_error="$(jq -r '.message // .error_description // .error // "No error details returned"' "$env_response_file" 2>/dev/null || true)"
+            echo "::error::Anypoint token was issued, but environment lookup failed (HTTP ${env_status:-unknown}). Check ANYPOINT_ORG_ID, the environment ID, and the Connected App's organization/environment read permissions. API detail: ${api_error:0:300}"
+            rm -f "$env_response_file"
+            exit 1
+          fi
+          env_name="$(jq -r '.name // empty' "$env_response_file")"
+          is_production="$(jq -r '.isProduction // true' "$env_response_file")"
+          rm -f "$env_response_file"
           if [[ -z "$env_name" ]]; then
-            echo "::error::Anypoint did not return a valid environment name. Check the environment ID and Connected App access."
+            echo "::error::Anypoint environment lookup returned no environment name. Verify the environment ID and permissions."
             exit 1
           fi
           if [[ "$is_production" == "true" && "$PRODUCTION_CONFIRMATION" != "DEPLOY_TO_PRODUCTION" ]]; then
