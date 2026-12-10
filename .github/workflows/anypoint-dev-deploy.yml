@@ -75,10 +75,15 @@ jobs:
           REPLICA_VCORES: ${{ inputs.vcores }}
         run: |
           set -euo pipefail
-          for name in ANYPOINT_CLIENT_ID ANYPOINT_CLIENT_SECRET ANYPOINT_ORG_ID SNOWFLAKE_PASSWORD SMTP_PASSWORD AWS_ACCESS_KEY AWS_SECRET_ACCESS_KEY ULTRAMSG_TOKEN; do
+          for name in ANYPOINT_CLIENT_ID ANYPOINT_CLIENT_SECRET ANYPOINT_ORG_ID; do
             if [[ -z "${!name:-}" ]]; then
-              echo "::error::Required repository secret $name is missing."
+              echo "::error::Required Anypoint deployment secret $name is missing."
               exit 1
+            fi
+          done
+          for name in SNOWFLAKE_PASSWORD SMTP_PASSWORD AWS_ACCESS_KEY AWS_SECRET_ACCESS_KEY ULTRAMSG_TOKEN; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::warning::Optional integration secret $name is not configured. Deployment can proceed, but the related integration must not be used."
             fi
           done
           if [[ -z "$DEPLOY_ENVIRONMENT_ID" || -z "$DEPLOY_TARGET" ]]; then
@@ -89,7 +94,7 @@ jobs:
             0.1|0.2|0.5) ;;
             *) echo "::error::Unsupported vCore selection."; exit 1 ;;
           esac
-          echo "Deployment inputs and required secrets are present. Secret values are not printed."
+          echo "Anypoint deployment credentials and inputs are present. Optional integration secrets are checked without printing values."
 
       - name: Authenticate and resolve selected environment
         id: environment
@@ -156,4 +161,5 @@ jobs:
           echo "Application: dreambank-loan-scheduler"
           echo "Environment: $ANYPOINT_ENVIRONMENT_NAME (production=$IS_PRODUCTION)"
           echo "Scheduler execution remains disabled by default (scheduler.enabled=false)."
+          echo "Missing Snowflake, SMTP, AWS SNS, or UltraMsg credentials do not block deployment; those integrations are not ready for use."
           echo "Verify application state and logs in Anypoint Runtime Manager."
