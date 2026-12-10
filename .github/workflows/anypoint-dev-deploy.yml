@@ -51,14 +51,14 @@ jobs:
       ANYPOINT_CLIENT_ID: ${{ secrets.ANYPOINT_CLIENT_ID }}
       ANYPOINT_CLIENT_SECRET: ${{ secrets.ANYPOINT_CLIENT_SECRET }}
       ANYPOINT_ORG_ID: ${{ secrets.ANYPOINT_ORG_ID }}
-      SNOWFLAKE_ACCOUNT: ${{ secrets.SNOWFLAKE_ACCOUNT }}
-      SNOWFLAKE_WAREHOUSE: ${{ secrets.SNOWFLAKE_WAREHOUSE }}
-      SNOWFLAKE_DATABASE: ${{ secrets.SNOWFLAKE_DATABASE }}
-      SNOWFLAKE_SCHEMA: ${{ secrets.SNOWFLAKE_SCHEMA }}
-      SNOWFLAKE_USERNAME: ${{ secrets.SNOWFLAKE_USERNAME }}
-      SNOWFLAKE_ROLE: ${{ secrets.SNOWFLAKE_ROLE }}
-      SNOWFLAKE_PASSWORD: ${{ secrets.SNOWFLAKE_PASSWORD }}
-      SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+      SNOWFLAKE_ACCOUNT: ${{ secrets.SNOWFLAKE_ACCOUNT || 'NOT_CONFIGURED' }}
+      SNOWFLAKE_WAREHOUSE: ${{ secrets.SNOWFLAKE_WAREHOUSE || 'NOT_CONFIGURED' }}
+      SNOWFLAKE_DATABASE: ${{ secrets.SNOWFLAKE_DATABASE || 'NOT_CONFIGURED' }}
+      SNOWFLAKE_SCHEMA: ${{ secrets.SNOWFLAKE_SCHEMA || 'NOT_CONFIGURED' }}
+      SNOWFLAKE_USERNAME: ${{ secrets.SNOWFLAKE_USERNAME || 'NOT_CONFIGURED' }}
+      SNOWFLAKE_ROLE: ${{ secrets.SNOWFLAKE_ROLE || 'NOT_CONFIGURED' }}
+      SNOWFLAKE_PASSWORD: ${{ secrets.SNOWFLAKE_PASSWORD || 'NOT_CONFIGURED' }}
+      SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD || 'NOT_CONFIGURED' }}
       AWS_ACCESS_KEY: ${{ secrets.AWS_ACCESS_KEY || 'NOT_CONFIGURED' }}
       AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY || 'NOT_CONFIGURED' }}
       ULTRAMSG_TOKEN: ${{ secrets.ULTRAMSG_TOKEN || 'NOT_CONFIGURED' }}
@@ -83,15 +83,19 @@ jobs:
           REPLICA_VCORES: ${{ inputs.vcores }}
         run: |
           set -euo pipefail
-          for name in ANYPOINT_CLIENT_ID ANYPOINT_CLIENT_SECRET ANYPOINT_ORG_ID SNOWFLAKE_ACCOUNT SNOWFLAKE_WAREHOUSE SNOWFLAKE_DATABASE SNOWFLAKE_SCHEMA SNOWFLAKE_USERNAME SNOWFLAKE_ROLE SNOWFLAKE_PASSWORD SMTP_PASSWORD; do
+          for name in ANYPOINT_CLIENT_ID ANYPOINT_CLIENT_SECRET ANYPOINT_ORG_ID; do
             if [[ -z "${!name:-}" ]]; then
               echo "::error::Required Anypoint deployment secret $name is missing."
               exit 1
             fi
           done
-          for name in AWS_ACCESS_KEY AWS_SECRET_ACCESS_KEY ULTRAMSG_TOKEN; do
-            if [[ -z "${!name:-}" ]]; then
-              echo "::warning::Optional integration secret $name is not configured. Deployment can proceed, but the related integration must not be used."
+
+          # Integration credentials are optional for deployment because the scheduler
+          # is disabled by default. Missing values are passed as NOT_CONFIGURED and
+          # must be supplied before enabling database or notification processing.
+          for name in SNOWFLAKE_ACCOUNT SNOWFLAKE_WAREHOUSE SNOWFLAKE_DATABASE SNOWFLAKE_SCHEMA SNOWFLAKE_USERNAME SNOWFLAKE_ROLE SNOWFLAKE_PASSWORD SMTP_PASSWORD AWS_ACCESS_KEY AWS_SECRET_ACCESS_KEY ULTRAMSG_TOKEN; do
+            if [[ "${!name:-}" == "NOT_CONFIGURED" || -z "${!name:-}" ]]; then
+              echo "::warning::Integration secret $name is not configured. Deployment may proceed, but the related integration is not ready for use."
             fi
           done
           if [[ -z "$DEPLOY_ENVIRONMENT_ID" || -z "$DEPLOY_TARGET" ]]; then
@@ -203,5 +207,6 @@ jobs:
           echo "Application: dreambank-loan-scheduler"
           echo "Environment: $ANYPOINT_ENVIRONMENT_NAME (production=$IS_PRODUCTION)"
           echo "Scheduler execution remains disabled by default (scheduler.enabled=false)."
-          echo "Latest Snowflake account, warehouse, database, schema, username, role and password were loaded from GitHub Actions Secrets for this run. SMTP password is also loaded from its secret. AWS credentials and UltraMsg token are optional; those integrations must remain unused until configured."
+          echo "Snowflake, SMTP, AWS and UltraMsg values are passed from GitHub Actions Secrets when configured; missing integration values use NOT_CONFIGURED placeholders."
+          echo "Before enabling scheduler.enabled, configure all required Snowflake fields (including SNOWFLAKE_USERNAME), SMTP_PASSWORD, and credentials for every notification channel that will be used."
           echo "Verify application state and logs in Anypoint Runtime Manager."
