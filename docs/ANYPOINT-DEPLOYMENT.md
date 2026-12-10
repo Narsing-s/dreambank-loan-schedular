@@ -20,16 +20,21 @@ The Mule flow checks this property before reading or writing Snowflake records o
 
 ## GitHub Actions secrets
 
-Add these under **Settings → Secrets and variables → Actions → Repository secrets**:
+Required for deployment (add under **Settings → Secrets and variables → Actions → Repository secrets**):
 
 - `ANYPOINT_CLIENT_ID`
 - `ANYPOINT_CLIENT_SECRET`
 - `ANYPOINT_ORG_ID` — the organization/business group ID used for deployment
-- `SNOWFLAKE_PASSWORD` — credential appropriate for the selected environment
-- `SMTP_PASSWORD` — credential appropriate for the selected environment
-- `AWS_ACCESS_KEY` — key appropriate for the selected environment, if required by the app
-- `AWS_SECRET_ACCESS_KEY` — matching AWS secret
-- `ULTRAMSG_TOKEN` — token appropriate for the selected environment
+
+Optional integration secrets (only needed before enabling the related processing):
+
+- `SNOWFLAKE_PASSWORD`
+- `SMTP_PASSWORD`
+- `AWS_ACCESS_KEY`
+- `AWS_SECRET_ACCESS_KEY`
+- `ULTRAMSG_TOKEN`
+
+If an optional integration secret is missing, the workflow supplies the non-secret placeholder `NOT_CONFIGURED` so the app can be packaged/deployed without pretending that the integration is configured. Those integrations will not authenticate or work until real credentials are added. The scheduler remains disabled, so loan processing and customer notifications must not be enabled until all required environment-specific credentials and test recipients are configured.
 
 The previous fixed `ANYPOINT_ENV_ID` repository secret is no longer used. The workflow asks for an environment ID each time. The Connected App needs least-privilege permissions to read the chosen environment and deploy applications through Runtime Manager.
 
