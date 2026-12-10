@@ -126,21 +126,31 @@ jobs:
             exit 1
           fi
 
+          # List environments for the configured organization and resolve the ID against
+          # the authoritative list. This also makes a wrong Org ID / Environment ID visible.
           env_response_file="$(mktemp)"
           env_status="$(curl --silent --show-error --output "$env_response_file" --write-out '%{http_code}' \
             --header "Authorization: Bearer $access_token" \
-            "https://anypoint.mulesoft.com/accounts/api/organizations/$ANYPOINT_ORG_ID/environments/$DEPLOY_ENVIRONMENT_ID" || true)"
+            "https://anypoint.mulesoft.com/accounts/api/organizations/$ANYPOINT_ORG_ID/environments" || true)"
           if [[ "$env_status" != "200" ]]; then
             api_error="$(jq -r '.message // .error_description // .error // "No error details returned"' "$env_response_file" 2>/dev/null || true)"
-            echo "::error::Anypoint token was issued, but environment lookup failed (HTTP ${env_status:-unknown}). Check ANYPOINT_ORG_ID, the environment ID, and the Connected App's organization/environment read permissions. API detail: ${api_error:0:300}"
+            echo "::error::Could not list environments for ANYPOINT_ORG_ID (HTTP ${env_status:-unknown}). Verify the master-organization/business-group ID and Connected App environment-read permission. API detail: ${api_error:0:300}"
             rm -f "$env_response_file"
             exit 1
           fi
-          env_name="$(jq -r '.name // empty' "$env_response_file")"
-          is_production="$(jq -r '.isProduction // true' "$env_response_file")"
-          rm -f "$env_response_file"
+
+          env_name="$(jq -r --arg id "$DEPLOY_ENVIRONMENT_ID" '(.data // .) | map(select(.id == $id)) | .[0].name // empty' "$env_response_file")"
+          is_production="$(jq -r --arg id "$DEPLOY_ENVIRONMENT_ID" '(.data // .) | map(select(.id == $id)) | .[0].isProduction // empty' "$env_response_file")"
           if [[ -z "$env_name" ]]; then
-            echo "::error::Anypoint environment lookup returned no environment name. Verify the environment ID and permissions."
+            echo "::error::Environment ID was not found under the configured ANYPOINT_ORG_ID. Available environments returned for this organization:"
+            jq -r '(.data // .)[]? | " - name=\(.name // "unknown"), id=\(.id // "unknown"), production=\(.isProduction // "unknown")"' "$env_response_file" || true
+            echo "::error::Copy the exact ID for the intended environment from the list above into the workflow input. If the list is empty or incomplete, verify the master organization/business-group ID and Connected App read permissions."
+            rm -f "$env_response_file"
+            exit 1
+          fi
+          rm -f "$env_response_file"
+          if [[ -z "$is_production" ]]; then
+            echo "::error::Anypoint did not return the environment production flag. Deployment is blocked for safety."
             exit 1
           fi
           if [[ "$is_production" == "true" && "$PRODUCTION_CONFIRMATION" != "DEPLOY_TO_PRODUCTION" ]]; then
