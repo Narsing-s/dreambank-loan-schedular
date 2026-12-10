@@ -1,16 +1,24 @@
-name: Deploy MuleSoft App to Anypoint DEV
+name: Deploy MuleSoft App to Anypoint
 
 on:
   workflow_dispatch:
     inputs:
       confirm_deploy:
-        description: "Confirm deployment to the non-production DEV environment"
+        description: "Confirm deployment to the selected Anypoint environment"
         required: true
         type: choice
         options:
           - "no"
           - "yes"
         default: "no"
+      environment_id:
+        description: "Anypoint environment ID (Design, Sandbox, QA, UAT, or Production)"
+        required: true
+        type: string
+      confirm_production:
+        description: "For Production only, enter exactly DEPLOY_TO_PRODUCTION; otherwise leave blank"
+        required: false
+        type: string
       target:
         description: "Exact existing CloudHub 2.0 deployment target (shared/private space target name)"
         required: true
@@ -29,7 +37,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: anypoint-dev-deployment
+  group: anypoint-deployment-${{ inputs.environment_id }}
   cancel-in-progress: false
 
 jobs:
@@ -41,7 +49,6 @@ jobs:
       ANYPOINT_CLIENT_ID: ${{ secrets.ANYPOINT_CLIENT_ID }}
       ANYPOINT_CLIENT_SECRET: ${{ secrets.ANYPOINT_CLIENT_SECRET }}
       ANYPOINT_ORG_ID: ${{ secrets.ANYPOINT_ORG_ID }}
-      ANYPOINT_ENV_ID: ${{ secrets.ANYPOINT_ENV_ID }}
       SNOWFLAKE_PASSWORD: ${{ secrets.SNOWFLAKE_PASSWORD }}
       SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
       AWS_ACCESS_KEY: ${{ secrets.AWS_ACCESS_KEY }}
@@ -63,28 +70,33 @@ jobs:
         shell: bash
         env:
           DEPLOY_TARGET: ${{ inputs.target }}
+          DEPLOY_ENVIRONMENT_ID: ${{ inputs.environment_id }}
+          PRODUCTION_CONFIRMATION: ${{ inputs.confirm_production }}
           REPLICA_VCORES: ${{ inputs.vcores }}
         run: |
           set -euo pipefail
-          for name in ANYPOINT_CLIENT_ID ANYPOINT_CLIENT_SECRET ANYPOINT_ORG_ID ANYPOINT_ENV_ID SNOWFLAKE_PASSWORD SMTP_PASSWORD AWS_ACCESS_KEY AWS_SECRET_ACCESS_KEY ULTRAMSG_TOKEN; do
+          for name in ANYPOINT_CLIENT_ID ANYPOINT_CLIENT_SECRET ANYPOINT_ORG_ID SNOWFLAKE_PASSWORD SMTP_PASSWORD AWS_ACCESS_KEY AWS_SECRET_ACCESS_KEY ULTRAMSG_TOKEN; do
             if [[ -z "${!name:-}" ]]; then
               echo "::error::Required repository secret $name is missing."
               exit 1
             fi
           done
-          if [[ -z "$DEPLOY_TARGET" ]]; then
-            echo "::error::An existing CloudHub 2.0 target name is required."
+          if [[ -z "$DEPLOY_ENVIRONMENT_ID" || -z "$DEPLOY_TARGET" ]]; then
+            echo "::error::Anypoint environment ID and existing CloudHub 2.0 target name are required."
             exit 1
           fi
           case "$REPLICA_VCORES" in
             0.1|0.2|0.5) ;;
             *) echo "::error::Unsupported vCore selection."; exit 1 ;;
           esac
-          echo "Required deployment configuration is present. Secret values are not printed."
+          echo "Deployment inputs and required secrets are present. Secret values are not printed."
 
-      - name: Resolve environment and reject production
+      - name: Authenticate and resolve selected environment
         id: environment
         shell: bash
+        env:
+          DEPLOY_ENVIRONMENT_ID: ${{ inputs.environment_id }}
+          PRODUCTION_CONFIRMATION: ${{ inputs.confirm_production }}
         run: |
           set -euo pipefail
           token_response="$(curl --fail --silent --show-error \
@@ -100,20 +112,29 @@ jobs:
           fi
           env_response="$(curl --fail --silent --show-error \
             --header "Authorization: Bearer $access_token" \
-            "https://anypoint.mulesoft.com/accounts/api/organizations/$ANYPOINT_ORG_ID/environments/$ANYPOINT_ENV_ID")"
+            "https://anypoint.mulesoft.com/accounts/api/organizations/$ANYPOINT_ORG_ID/environments/$DEPLOY_ENVIRONMENT_ID")"
           env_name="$(jq -r '.name // empty' <<< "$env_response")"
           is_production="$(jq -r '.isProduction // true' <<< "$env_response")"
-          if [[ -z "$env_name" || "$is_production" != "false" ]]; then
-            echo "::error::The configured environment could not be verified as non-production. Deployment stopped."
+          if [[ -z "$env_name" ]]; then
+            echo "::error::Anypoint did not return a valid environment name. Check the environment ID and Connected App access."
+            exit 1
+          fi
+          if [[ "$is_production" == "true" && "$PRODUCTION_CONFIRMATION" != "DEPLOY_TO_PRODUCTION" ]]; then
+            echo "::error::Production deployment blocked. For an intentional production release, rerun and enter DEPLOY_TO_PRODUCTION in the production confirmation field."
+            exit 1
+          fi
+          if [[ "$is_production" != "true" && -n "$PRODUCTION_CONFIRMATION" ]]; then
+            echo "::error::Leave production confirmation blank for non-production environments."
             exit 1
           fi
           echo "name=$env_name" >> "$GITHUB_OUTPUT"
-          echo "Verified non-production Anypoint environment: $env_name"
+          echo "is_production=$is_production" >> "$GITHUB_OUTPUT"
+          echo "Verified selected Anypoint environment: $env_name (production=$is_production)"
 
       - name: Build Mule application
         run: mvn --batch-mode --no-transfer-progress clean package
 
-      - name: Deploy to CloudHub 2.0 DEV
+      - name: Deploy to selected CloudHub 2.0 environment
         env:
           DEPLOY_TARGET: ${{ inputs.target }}
           REPLICA_VCORES: ${{ inputs.vcores }}
@@ -127,8 +148,12 @@ jobs:
 
       - name: Deployment summary
         if: success()
+        env:
+          ANYPOINT_ENVIRONMENT_NAME: ${{ steps.environment.outputs.name }}
+          IS_PRODUCTION: ${{ steps.environment.outputs.is_production }}
         run: |
           echo "CloudHub 2.0 deployment command completed successfully."
           echo "Application: dreambank-loan-scheduler"
+          echo "Environment: $ANYPOINT_ENVIRONMENT_NAME (production=$IS_PRODUCTION)"
           echo "Scheduler execution remains disabled by default (scheduler.enabled=false)."
-          echo "Verify application state and logs in Anypoint Runtime Manager before any separate activation."
+          echo "Verify application state and logs in Anypoint Runtime Manager."
