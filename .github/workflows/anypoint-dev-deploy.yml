@@ -15,6 +15,7 @@ on:
         description: "Anypoint environment ID (Design, Sandbox, QA, UAT, or Production)"
         required: true
         type: string
+        default: "de709147-1099-4c8f-9d8a-f16c7f5d7dca"
       confirm_production:
         description: "For Production only, enter exactly DEPLOY_TO_PRODUCTION; otherwise leave blank"
         required: false
@@ -149,9 +150,14 @@ jobs:
             exit 1
           fi
           rm -f "$env_response_file"
-          if [[ -z "$is_production" ]]; then
-            echo "::error::Anypoint did not return the environment production flag. Deployment is blocked for safety."
-            exit 1
+          # The environments-list response may omit isProduction for non-production
+          # environments. The exact Design and Sandbox names are safe non-production
+          # fallbacks; unknown environments remain blocked unless the API labels them.
+          if [[ -z "$is_production" || "$is_production" == "null" ]]; then
+            case "$env_name" in
+              Design|Sandbox) is_production="false" ;;
+              *) echo "::error::Anypoint did not return a production flag for '$env_name'. Deployment is blocked for safety."; exit 1 ;;
+            esac
           fi
           if [[ "$is_production" == "true" && "$PRODUCTION_CONFIRMATION" != "DEPLOY_TO_PRODUCTION" ]]; then
             echo "::error::Production deployment blocked. For an intentional production release, rerun and enter DEPLOY_TO_PRODUCTION in the production confirmation field."
