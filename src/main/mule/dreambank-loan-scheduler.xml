@@ -31,7 +31,9 @@ http://www.mulesoft.org/schema/mule/sns http://www.mulesoft.org/schema/mule/sns/
 				<fixed-frequency />
 			</scheduling-strategy>
 		</scheduler>
-		<logger level="INFO" doc:name="Batch job is started" doc:id="d6cf4110-3571-41bf-8381-933f9ed039a2" message="-----------------------------------Monthly statement API started----------------------------------------" />
+		<choice doc:name="Scheduler execution safety gate">
+			<when expression="#[p('scheduler.enabled') == 'true']">
+				<logger level="INFO" doc:name="Batch job is started" doc:id="d6cf4110-3571-41bf-8381-933f9ed039a2" message="-----------------------------------Monthly statement API started----------------------------------------" />
 		<logger level="INFO" doc:name="Beforecustomer database when the user is existed or not" doc:id="a28d402c-baf3-461d-9ae0-a6c6b7092726" message="==============Before customer database when the user is existed or not======" />
 		<snowflake:select doc:id="357da872-bf6e-414a-a9a1-557c03ee1358" config-ref="Snowflake_Config" doc:name="retrive active customers data">
 			<snowflake:sql ><![CDATA[SELECT *
@@ -315,5 +317,10 @@ var customer = vars.customer
 			</otherwise>
 		</choice>
 		</foreach>
+			</when>
+			<otherwise>
+				<logger level="INFO" message="Loan scheduler is disabled. Set scheduler.enabled=true only after DEV data and notification safeguards are verified."/>
+			</otherwise>
+		</choice>
 	</flow>
 </mule>
