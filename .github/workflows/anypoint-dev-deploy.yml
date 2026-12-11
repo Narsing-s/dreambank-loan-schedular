@@ -98,7 +98,7 @@ jobs:
           SELECTED_REGIONS: ${{ inputs.regions }}
         run: |
           set -euo pipefail
-          for name in ANYPOINT_CLIENT_ID ANYPOINT_CLIENT_SECRET ANYPOINT_ORG_ID CLOUDHUB_TARGET; do
+          for name in ANYPOINT_CLIENT_ID ANYPOINT_CLIENT_SECRET ANYPOINT_ORG_ID; do
             if [[ -z "${!name:-}" ]]; then
               echo "::error::Required Anypoint deployment secret $name is missing."
               exit 1
