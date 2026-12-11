@@ -37,7 +37,7 @@
 						<environment>${anypoint.environment}</environment>
 						<target>${anypoint.target}</target>
 						<muleVersion>${app.runtime}</muleVersion>
-						<applicationName>dreambank-loan-scheduler</applicationName>
+						<applicationName>${anypoint.applicationName}</applicationName>
 						<businessGroupId>${env.ANYPOINT_ORG_ID}</businessGroupId>
 						<connectedAppClientId>${env.ANYPOINT_CLIENT_ID}</connectedAppClientId>
 						<connectedAppClientSecret>${env.ANYPOINT_CLIENT_SECRET}</connectedAppClientSecret>
