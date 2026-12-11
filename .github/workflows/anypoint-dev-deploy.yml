@@ -330,9 +330,13 @@ jobs:
           fi
           for raw_target in "${selected_targets[@]}"; do
             target="$(echo "$raw_target" | xargs)"
-            region_suffix="${target#Cloudhub-}"
-            region_suffix="$(echo "$region_suffix" | tr '[:upper:]' '[:lower:]')"
-            app_name="dreambank-loan-scheduler-$region_suffix"
+            if [[ "$target" == "Cloudhub-US-East-2" ]]; then
+              app_name="dreambank-loan-scheduler"
+            else
+              region_suffix="${target#Cloudhub-}"
+              region_suffix="$(echo "$region_suffix" | tr '[:upper:]' '[:lower:]')"
+              app_name="dreambank-loan-scheduler-$region_suffix"
+            fi
             echo "Deploying $app_name to $target in $ANYPOINT_ENVIRONMENT_NAME with one replica..."
             mvn --batch-mode --no-transfer-progress mule:deploy -DmuleDeploy \
               "-Danypoint.environment=$ANYPOINT_ENVIRONMENT_NAME" \
