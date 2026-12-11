@@ -28,8 +28,18 @@ on:
         required: true
         type: string
         default: "Cloudhub-US-East-2"
+      replicas:
+        description: "Number of CloudHub 2.0 replicas (subject to your organization's capacity)"
+        required: true
+        type: choice
+        options:
+          - "1"
+          - "2"
+          - "3"
+          - "4"
+        default: "1"
       vcores:
-        description: "Replica size already covered by your existing Anypoint capacity"
+        description: "vCores per replica (subject to your organization's capacity)"
         required: true
         type: choice
         options:
@@ -84,6 +94,7 @@ jobs:
           DEPLOY_ENVIRONMENT_NAME: ${{ inputs.environment_name }}
           PRODUCTION_CONFIRMATION: ${{ inputs.confirm_production }}
           REPLICA_VCORES: ${{ inputs.vcores }}
+          REPLICA_COUNT: ${{ inputs.replicas }}
         run: |
           set -euo pipefail
           for name in ANYPOINT_CLIENT_ID ANYPOINT_CLIENT_SECRET ANYPOINT_ORG_ID; do
@@ -108,6 +119,10 @@ jobs:
           case "$REPLICA_VCORES" in
             0.1|0.2|0.5) ;;
             *) echo "::error::Unsupported vCore selection."; exit 1 ;;
+          esac
+          case "$REPLICA_COUNT" in
+            1|2|3|4) ;;
+            *) echo "::error::Replica count must be between 1 and 4."; exit 1 ;;
           esac
           echo "Anypoint deployment credentials and inputs are present. Optional integration secrets are checked without printing values."
 
@@ -193,13 +208,15 @@ jobs:
         env:
           DEPLOY_TARGET: ${{ inputs.target }}
           REPLICA_VCORES: ${{ inputs.vcores }}
+          REPLICA_COUNT: ${{ inputs.replicas }}
           ANYPOINT_ENVIRONMENT_NAME: ${{ steps.environment.outputs.name }}
         run: |
           set -euo pipefail
           mvn --batch-mode --no-transfer-progress deploy -DmuleDeploy \
             "-Danypoint.environment=$ANYPOINT_ENVIRONMENT_NAME" \
             "-Danypoint.target=$DEPLOY_TARGET" \
-            "-Danypoint.vCores=$REPLICA_VCORES"
+            "-Danypoint.vCores=$REPLICA_VCORES" \
+            "-Danypoint.replicas=$REPLICA_COUNT"
 
       - name: Deployment summary
         if: success()
