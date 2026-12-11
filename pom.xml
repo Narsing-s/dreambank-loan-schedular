@@ -42,7 +42,7 @@
 						<connectedAppClientId>${env.ANYPOINT_CLIENT_ID}</connectedAppClientId>
 						<connectedAppClientSecret>${env.ANYPOINT_CLIENT_SECRET}</connectedAppClientSecret>
 						<connectedAppGrantType>client_credentials</connectedAppGrantType>
-						<replicas>1</replicas>
+						<replicas>${anypoint.replicas}</replicas>
 						<vCores>${anypoint.vCores}</vCores>
 						<secureProperties>
 							<SNOWFLAKE_ACCOUNT>${env.SNOWFLAKE_ACCOUNT}</SNOWFLAKE_ACCOUNT>
