@@ -11,11 +11,14 @@ on:
           - "no"
           - "yes"
         default: "no"
-      environment_id:
-        description: "Anypoint environment ID (Design, Sandbox, QA, UAT, or Production)"
+      environment_name:
+        description: "Choose the Anypoint environment to deploy into"
         required: true
-        type: string
-        default: "de709147-1099-4c8f-9d8a-f16c7f5d7dca"
+        type: choice
+        options:
+          - "Design"
+          - "Sandbox"
+        default: "Design"
       confirm_production:
         description: "For Production only, enter exactly DEPLOY_TO_PRODUCTION; otherwise leave blank"
         required: false
@@ -39,7 +42,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: anypoint-deployment-${{ inputs.environment_id }}
+  group: anypoint-deployment-${{ inputs.environment_name }}
   cancel-in-progress: false
 
 jobs:
@@ -78,7 +81,7 @@ jobs:
         shell: bash
         env:
           DEPLOY_TARGET: ${{ inputs.target }}
-          DEPLOY_ENVIRONMENT_ID: ${{ inputs.environment_id }}
+          DEPLOY_ENVIRONMENT_NAME: ${{ inputs.environment_name }}
           PRODUCTION_CONFIRMATION: ${{ inputs.confirm_production }}
           REPLICA_VCORES: ${{ inputs.vcores }}
         run: |
@@ -98,8 +101,8 @@ jobs:
               echo "::warning::Integration secret $name is not configured. Deployment may proceed, but the related integration is not ready for use."
             fi
           done
-          if [[ -z "$DEPLOY_ENVIRONMENT_ID" || -z "$DEPLOY_TARGET" ]]; then
-            echo "::error::Anypoint environment ID and existing CloudHub 2.0 target name are required."
+          if [[ -z "$DEPLOY_ENVIRONMENT_NAME" || -z "$DEPLOY_TARGET" ]]; then
+            echo "::error::Anypoint environment name and existing CloudHub 2.0 target name are required."
             exit 1
           fi
           case "$REPLICA_VCORES" in
@@ -112,7 +115,7 @@ jobs:
         id: environment
         shell: bash
         env:
-          DEPLOY_ENVIRONMENT_ID: ${{ inputs.environment_id }}
+          DEPLOY_ENVIRONMENT_NAME: ${{ inputs.environment_name }}
           PRODUCTION_CONFIRMATION: ${{ inputs.confirm_production }}
         run: |
           set -euo pipefail
@@ -151,12 +154,13 @@ jobs:
             exit 1
           fi
 
-          env_name="$(jq -r --arg id "$DEPLOY_ENVIRONMENT_ID" '(.data // .) | map(select(.id == $id)) | .[0].name // empty' "$env_response_file")"
-          is_production="$(jq -r --arg id "$DEPLOY_ENVIRONMENT_ID" '(.data // .) | map(select(.id == $id)) | .[0].isProduction // empty' "$env_response_file")"
-          if [[ -z "$env_name" ]]; then
-            echo "::error::Environment ID was not found under the configured ANYPOINT_ORG_ID. Available environments returned for this organization:"
+          env_name="$(jq -r --arg name "$DEPLOY_ENVIRONMENT_NAME" '(.data // .) | map(select((.name // "" | ascii_downcase) == ($name | ascii_downcase))) | .[0].name // empty' "$env_response_file")"
+          resolved_environment_id="$(jq -r --arg name "$DEPLOY_ENVIRONMENT_NAME" '(.data // .) | map(select((.name // "" | ascii_downcase) == ($name | ascii_downcase))) | .[0].id // empty' "$env_response_file")"
+          is_production="$(jq -r --arg name "$DEPLOY_ENVIRONMENT_NAME" '(.data // .) | map(select((.name // "" | ascii_downcase) == ($name | ascii_downcase))) | .[0].isProduction // empty' "$env_response_file")"
+          if [[ -z "$env_name" || -z "$resolved_environment_id" ]]; then
+            echo "::error::Environment '$DEPLOY_ENVIRONMENT_NAME' was not found under the configured ANYPOINT_ORG_ID. Available environments returned for this organization:"
             jq -r '(.data // .)[]? | " - name=\(.name // "unknown"), id=\(.id // "unknown"), production=\(.isProduction // "unknown")"' "$env_response_file" || true
-            echo "::error::Copy the exact ID for the intended environment from the list above into the workflow input. If the list is empty or incomplete, verify the master organization/business-group ID and Connected App read permissions."
+            echo "::error::Choose an environment that exists in this organization and is accessible to the Connected App. Verify the organization ID and Connected App read permissions if the expected environment is missing."
             rm -f "$env_response_file"
             exit 1
           fi
