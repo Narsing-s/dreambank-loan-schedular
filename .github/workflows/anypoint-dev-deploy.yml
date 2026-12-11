@@ -59,6 +59,7 @@ jobs:
   deploy:
     if: ${{ inputs.confirm_deploy == 'yes' }}
     runs-on: ubuntu-latest
+    environment: ${{ inputs.environment_name }}
     timeout-minutes: 45
     env:
       ANYPOINT_CLIENT_ID: ${{ secrets.ANYPOINT_CLIENT_ID }}
