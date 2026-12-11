@@ -23,16 +23,20 @@ on:
         description: "For Production only, enter exactly DEPLOY_TO_PRODUCTION; otherwise leave blank"
         required: false
         type: string
-      replicas:
-        description: "Number of CloudHub 2.0 replicas (subject to your organization's capacity)"
+      region_count:
+        description: "Number of regions to deploy into (one replica in each region)"
         required: true
         type: choice
         options:
           - "1"
           - "2"
           - "3"
-          - "4"
         default: "1"
+      regions:
+        description: "Comma-separated CloudHub 2.0 targets; enter exactly region_count distinct targets. Example: Cloudhub-US-East-2,Cloudhub-US-West-2"
+        required: true
+        type: string
+        default: "Cloudhub-US-East-2"
       vcores:
         description: "vCores per replica (subject to your organization's capacity)"
         required: true
@@ -90,7 +94,8 @@ jobs:
           DEPLOY_ENVIRONMENT_NAME: ${{ inputs.environment_name }}
           PRODUCTION_CONFIRMATION: ${{ inputs.confirm_production }}
           REPLICA_VCORES: ${{ inputs.vcores }}
-          REPLICA_COUNT: ${{ inputs.replicas }}
+          REGION_COUNT: ${{ inputs.region_count }}
+          SELECTED_REGIONS: ${{ inputs.regions }}
         run: |
           set -euo pipefail
           for name in ANYPOINT_CLIENT_ID ANYPOINT_CLIENT_SECRET ANYPOINT_ORG_ID CLOUDHUB_TARGET; do
@@ -116,10 +121,29 @@ jobs:
             0.1|0.2|0.5) ;;
             *) echo "::error::Unsupported vCore selection."; exit 1 ;;
           esac
-          case "$REPLICA_COUNT" in
-            1|2|3|4) ;;
-            *) echo "::error::Replica count must be between 1 and 4."; exit 1 ;;
+          case "$REGION_COUNT" in
+            1|2|3) ;;
+            *) echo "::error::Region count must be 1, 2, or 3."; exit 1 ;;
           esac
+          if [[ -z "${SELECTED_REGIONS//[[:space:]]/}" ]]; then
+            echo "::error::Select the CloudHub 2.0 region target(s)."; exit 1
+          fi
+          IFS=',' read -r -a selected_targets <<< "$SELECTED_REGIONS"
+          if [[ "${#selected_targets[@]}" -ne "$REGION_COUNT" ]]; then
+            echo "::error::You selected $REGION_COUNT region(s), but provided ${#selected_targets[@]} target(s)."; exit 1
+          fi
+          declare -A seen_targets=()
+          allowed_targets="Cloudhub-US-East-1 Cloudhub-US-East-2 Cloudhub-US-West-1 Cloudhub-US-West-2 Cloudhub-CA-Central-1 Cloudhub-SA-East-1 Cloudhub-AP-Southeast-1 Cloudhub-AP-Southeast-2 Cloudhub-AP-Northeast-1 Cloudhub-EU-West-1 Cloudhub-EU-Central-1 Cloudhub-EU-West-2"
+          for raw_target in "${selected_targets[@]}"; do
+            target="$(echo "$raw_target" | xargs)"
+            if [[ " $allowed_targets " != *" $target "* ]]; then
+              echo "::error::Unsupported target '$target' for the US Cloud control plane. Check the target name and your organization's region entitlement."; exit 1
+            fi
+            if [[ -n "${seen_targets[$target]:-}" ]]; then
+              echo "::error::Duplicate region '$target'. Choose distinct regions."; exit 1
+            fi
+            seen_targets[$target]=1
+          done
           echo "Anypoint deployment credentials and inputs are present. Optional integration secrets are checked without printing values."
 
       - name: Authenticate and resolve selected environment
@@ -234,33 +258,32 @@ jobs:
           set -euo pipefail
           mvn --batch-mode --no-transfer-progress clean deploy
 
-      - name: Deploy published Exchange asset to CloudHub 2.0
+      - name: Deploy published Exchange asset to selected CloudHub 2.0 regions
         env:
-          DEPLOY_TARGET: ${{ secrets.CLOUDHUB_TARGET }}
+          SELECTED_REGIONS: ${{ inputs.regions }}
+          REGION_COUNT: ${{ inputs.region_count }}
           REPLICA_VCORES: ${{ inputs.vcores }}
-          REPLICA_COUNT: ${{ inputs.replicas }}
           ANYPOINT_ENVIRONMENT_NAME: ${{ steps.environment.outputs.name }}
+        shell: bash
         run: |
           set -euo pipefail
-          mvn --batch-mode --no-transfer-progress mule:deploy -DmuleDeploy \
-            "-Danypoint.environment=$ANYPOINT_ENVIRONMENT_NAME" \
-            "-Danypoint.target=$DEPLOY_TARGET" \
-            "-Danypoint.vCores=$REPLICA_VCORES" \
-            "-Danypoint.replicas=$REPLICA_COUNT"
-
-      - name: Deployment summary
-        env:
-          DEPLOY_TARGET: ${{ secrets.CLOUDHUB_TARGET }}
-          REPLICA_VCORES: ${{ inputs.vcores }}
-          REPLICA_COUNT: ${{ inputs.replicas }}
-          ANYPOINT_ENVIRONMENT_NAME: ${{ steps.environment.outputs.name }}
-        run: |
-          set -euo pipefail
-          mvn --batch-mode --no-transfer-progress deploy -DmuleDeploy \
-            "-Danypoint.environment=$ANYPOINT_ENVIRONMENT_NAME" \
-            "-Danypoint.target=$DEPLOY_TARGET" \
-            "-Danypoint.vCores=$REPLICA_VCORES" \
-            "-Danypoint.replicas=$REPLICA_COUNT"
+          IFS=',' read -r -a selected_targets <<< "$SELECTED_REGIONS"
+          if [[ "${#selected_targets[@]}" -ne "$REGION_COUNT" ]]; then
+            echo "::error::Selected region count does not match region_count."; exit 1
+          fi
+          for raw_target in "${selected_targets[@]}"; do
+            target="$(echo "$raw_target" | xargs)"
+            region_suffix="${target#Cloudhub-}"
+            region_suffix="$(echo "$region_suffix" | tr '[:upper:]' '[:lower:]')"
+            app_name="dreambank-loan-scheduler-$region_suffix"
+            echo "Deploying $app_name to $target in $ANYPOINT_ENVIRONMENT_NAME with one replica..."
+            mvn --batch-mode --no-transfer-progress mule:deploy -DmuleDeploy \
+              "-Danypoint.environment=$ANYPOINT_ENVIRONMENT_NAME" \
+              "-Danypoint.target=$target" \
+              "-Danypoint.applicationName=$app_name" \
+              "-Danypoint.vCores=$REPLICA_VCORES" \
+              "-Danypoint.replicas=1"
+          done
 
       - name: Deployment summary
         if: success()
@@ -268,9 +291,11 @@ jobs:
           ANYPOINT_ENVIRONMENT_NAME: ${{ steps.environment.outputs.name }}
           IS_PRODUCTION: ${{ steps.environment.outputs.is_production }}
         run: |
-          echo "CloudHub 2.0 deployment command completed successfully."
-          echo "Application: dreambank-loan-scheduler"
+          echo "CloudHub 2.0 multi-region deployment completed successfully."
           echo "Environment: $ANYPOINT_ENVIRONMENT_NAME (production=$IS_PRODUCTION)"
+          echo "Selected region count: ${{ inputs.region_count }}"
+          echo "Selected targets: ${{ inputs.regions }}"
+          echo "Each region has one replica; application names are suffixed by region."
           echo "Scheduler execution remains disabled by default (scheduler.enabled=false)."
           echo "Snowflake, SMTP, AWS and UltraMsg values are passed from GitHub Actions Secrets when configured; missing integration values use NOT_CONFIGURED placeholders."
           echo "Before enabling scheduler.enabled, configure all required Snowflake fields (including SNOWFLAKE_USERNAME), SMTP_PASSWORD, and credentials for every notification channel that will be used."
