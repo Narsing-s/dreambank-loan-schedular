@@ -160,7 +160,7 @@ jobs:
           # Integration credentials are optional for deployment because the scheduler
           # is disabled by default. Missing values are passed as NOT_CONFIGURED and
           # must be supplied before enabling database or notification processing.
-          for name in SNOWFLAKE_ACCOUNT SNOWFLAKE_WAREHOUSE SNOWFLAKE_DATABASE SNOWFLAKE_SCHEMA SNOWFLAKE_USERNAME SNOWFLAKE_ROLE SNOWFLAKE_PASSWORD SMTP_PASSWORD AWS_ACCESS_KEY AWS_SECRET_ACCESS_KEY ULTRAMSG_TOKEN; do
+          for name in SNOWFLAKE_ACCOUNT SNOWFLAKE_WAREHOUSE SNOWFLAKE_DATABASE SNOWFLAKE_SCHEMA SNOWFLAKE_USERNAME SNOWFLAKE_ROLE SNOWFLAKE_PASSWORD SMTP_PASSWORD; do
             if [[ "${!name:-}" == "NOT_CONFIGURED" || -z "${!name:-}" ]]; then
               echo "::warning::Integration secret $name is not configured. Deployment may proceed, but the related integration is not ready for use."
             fi
@@ -168,7 +168,6 @@ jobs:
           if [[ -z "$DEPLOY_ENVIRONMENT_NAME" ]]; then
             echo "::error::Anypoint environment name is required."
             exit 1
-          fi
           fi
           case "$REPLICA_VCORES" in
             0.1|0.2|0.5) ;;
@@ -359,6 +358,6 @@ jobs:
           echo "Selected targets: ${{ inputs.region_1 }}, ${{ inputs.region_2 }}, ${{ inputs.region_3 }}"
           echo "Each region has one replica; application names are suffixed by region."
           echo "Scheduler execution remains disabled by default (scheduler.enabled=false)."
-          echo "Snowflake, SMTP, AWS and UltraMsg values are passed from GitHub Actions Secrets when configured; missing integration values use NOT_CONFIGURED placeholders."
+          echo "AWS and UltraMsg credentials are optional; missing values use NOT_CONFIGURED placeholders and do not block deployment."
           echo "Before enabling scheduler.enabled, configure all required Snowflake fields (including SNOWFLAKE_USERNAME), SMTP_PASSWORD, and credentials for every notification channel that will be used."
           echo "Verify application state and logs in Anypoint Runtime Manager."
