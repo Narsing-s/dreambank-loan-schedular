@@ -111,8 +111,7 @@ jobs:
               echo "::warning::Integration secret $name is not configured. Deployment may proceed, but the related integration is not ready for use."
             fi
           done
-          if [[ -z "$DEPLOY_ENVIRONMENT_NAME" || -z "$DEPLOY_TARGET" ]]; then
-            echo "::error::Anypoint environment name and existing CloudHub 2.0 target name are required."
+            echo "::error::Anypoint environment name is required."
             exit 1
           fi
           case "$REPLICA_VCORES" in
