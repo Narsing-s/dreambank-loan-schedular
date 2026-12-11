@@ -23,11 +23,6 @@ on:
         description: "For Production only, enter exactly DEPLOY_TO_PRODUCTION; otherwise leave blank"
         required: false
         type: string
-      target:
-        description: "CloudHub 2.0 Shared Space target for US East (Ohio)"
-        required: true
-        type: string
-        default: "Cloudhub-US-East-2"
       replicas:
         description: "Number of CloudHub 2.0 replicas (subject to your organization's capacity)"
         required: true
@@ -64,6 +59,7 @@ jobs:
       ANYPOINT_CLIENT_ID: ${{ secrets.ANYPOINT_CLIENT_ID }}
       ANYPOINT_CLIENT_SECRET: ${{ secrets.ANYPOINT_CLIENT_SECRET }}
       ANYPOINT_ORG_ID: ${{ secrets.ANYPOINT_ORG_ID }}
+      CLOUDHUB_TARGET: ${{ secrets.CLOUDHUB_TARGET }}
       SNOWFLAKE_ACCOUNT: ${{ secrets.SNOWFLAKE_ACCOUNT || 'NOT_CONFIGURED' }}
       SNOWFLAKE_WAREHOUSE: ${{ secrets.SNOWFLAKE_WAREHOUSE || 'NOT_CONFIGURED' }}
       SNOWFLAKE_DATABASE: ${{ secrets.SNOWFLAKE_DATABASE || 'NOT_CONFIGURED' }}
@@ -90,14 +86,14 @@ jobs:
       - name: Validate deployment inputs and secrets
         shell: bash
         env:
-          DEPLOY_TARGET: ${{ inputs.target }}
+          DEPLOY_TARGET: ${{ secrets.CLOUDHUB_TARGET }}
           DEPLOY_ENVIRONMENT_NAME: ${{ inputs.environment_name }}
           PRODUCTION_CONFIRMATION: ${{ inputs.confirm_production }}
           REPLICA_VCORES: ${{ inputs.vcores }}
           REPLICA_COUNT: ${{ inputs.replicas }}
         run: |
           set -euo pipefail
-          for name in ANYPOINT_CLIENT_ID ANYPOINT_CLIENT_SECRET ANYPOINT_ORG_ID; do
+          for name in ANYPOINT_CLIENT_ID ANYPOINT_CLIENT_SECRET ANYPOINT_ORG_ID CLOUDHUB_TARGET; do
             if [[ -z "${!name:-}" ]]; then
               echo "::error::Required Anypoint deployment secret $name is missing."
               exit 1
@@ -206,7 +202,7 @@ jobs:
 
       - name: Deploy to selected CloudHub 2.0 environment
         env:
-          DEPLOY_TARGET: ${{ inputs.target }}
+          DEPLOY_TARGET: ${{ secrets.CLOUDHUB_TARGET }}
           REPLICA_VCORES: ${{ inputs.vcores }}
           REPLICA_COUNT: ${{ inputs.replicas }}
           ANYPOINT_ENVIRONMENT_NAME: ${{ steps.environment.outputs.name }}
