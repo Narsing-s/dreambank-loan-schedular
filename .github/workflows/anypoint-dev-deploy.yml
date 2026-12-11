@@ -32,11 +32,62 @@ on:
           - "2"
           - "3"
         default: "1"
-      regions:
-        description: "Comma-separated CloudHub 2.0 targets; enter exactly region_count distinct targets. Example: Cloudhub-US-East-2,Cloudhub-US-West-2"
+      region_1:
+        description: "Select region 1 (required)"
         required: true
-        type: string
+        type: choice
+        options:
+          - "Cloudhub-US-East-1"
+          - "Cloudhub-US-East-2"
+          - "Cloudhub-US-West-1"
+          - "Cloudhub-US-West-2"
+          - "Cloudhub-CA-Central-1"
+          - "Cloudhub-SA-East-1"
+          - "Cloudhub-AP-Southeast-1"
+          - "Cloudhub-AP-Southeast-2"
+          - "Cloudhub-AP-Northeast-1"
+          - "Cloudhub-EU-West-1"
+          - "Cloudhub-EU-Central-1"
+          - "Cloudhub-EU-West-2"
         default: "Cloudhub-US-East-2"
+      region_2:
+        description: "Select region 2, or NONE when deploying to one region"
+        required: true
+        type: choice
+        options:
+          - "NONE"
+          - "Cloudhub-US-East-1"
+          - "Cloudhub-US-East-2"
+          - "Cloudhub-US-West-1"
+          - "Cloudhub-US-West-2"
+          - "Cloudhub-CA-Central-1"
+          - "Cloudhub-SA-East-1"
+          - "Cloudhub-AP-Southeast-1"
+          - "Cloudhub-AP-Southeast-2"
+          - "Cloudhub-AP-Northeast-1"
+          - "Cloudhub-EU-West-1"
+          - "Cloudhub-EU-Central-1"
+          - "Cloudhub-EU-West-2"
+        default: "NONE"
+      region_3:
+        description: "Select region 3, or NONE when deploying to one or two regions"
+        required: true
+        type: choice
+        options:
+          - "NONE"
+          - "Cloudhub-US-East-1"
+          - "Cloudhub-US-East-2"
+          - "Cloudhub-US-West-1"
+          - "Cloudhub-US-West-2"
+          - "Cloudhub-CA-Central-1"
+          - "Cloudhub-SA-East-1"
+          - "Cloudhub-AP-Southeast-1"
+          - "Cloudhub-AP-Southeast-2"
+          - "Cloudhub-AP-Northeast-1"
+          - "Cloudhub-EU-West-1"
+          - "Cloudhub-EU-Central-1"
+          - "Cloudhub-EU-West-2"
+        default: "NONE"
       vcores:
         description: "vCores per replica (subject to your organization's capacity)"
         required: true
@@ -93,7 +144,9 @@ jobs:
           PRODUCTION_CONFIRMATION: ${{ inputs.confirm_production }}
           REPLICA_VCORES: ${{ inputs.vcores }}
           REGION_COUNT: ${{ inputs.region_count }}
-          SELECTED_REGIONS: ${{ inputs.regions }}
+          REGION_1: ${{ inputs.region_1 }}
+          REGION_2: ${{ inputs.region_2 }}
+          REGION_3: ${{ inputs.region_3 }}
         run: |
           set -euo pipefail
           for name in ANYPOINT_CLIENT_ID ANYPOINT_CLIENT_SECRET ANYPOINT_ORG_ID; do
@@ -124,12 +177,12 @@ jobs:
             1|2|3) ;;
             *) echo "::error::Region count must be 1, 2, or 3."; exit 1 ;;
           esac
-          if [[ -z "${SELECTED_REGIONS//[[:space:]]/}" ]]; then
-            echo "::error::Select the CloudHub 2.0 region target(s)."; exit 1
-          fi
-          IFS=',' read -r -a selected_targets <<< "$SELECTED_REGIONS"
+          selected_targets=()
+          for target in "$REGION_1" "$REGION_2" "$REGION_3"; do
+            [[ "$target" == "NONE" ]] || selected_targets+=("$target")
+          done
           if [[ "${#selected_targets[@]}" -ne "$REGION_COUNT" ]]; then
-            echo "::error::You selected $REGION_COUNT region(s), but provided ${#selected_targets[@]} target(s)."; exit 1
+            echo "::error::Select exactly $REGION_COUNT region(s). Set unused region selectors to NONE."; exit 1
           fi
           declare -A seen_targets=()
           allowed_targets="Cloudhub-US-East-1 Cloudhub-US-East-2 Cloudhub-US-West-1 Cloudhub-US-West-2 Cloudhub-CA-Central-1 Cloudhub-SA-East-1 Cloudhub-AP-Southeast-1 Cloudhub-AP-Southeast-2 Cloudhub-AP-Northeast-1 Cloudhub-EU-West-1 Cloudhub-EU-Central-1 Cloudhub-EU-West-2"
@@ -259,14 +312,19 @@ jobs:
 
       - name: Deploy published Exchange asset to selected CloudHub 2.0 regions
         env:
-          SELECTED_REGIONS: ${{ inputs.regions }}
+          REGION_1: ${{ inputs.region_1 }}
+          REGION_2: ${{ inputs.region_2 }}
+          REGION_3: ${{ inputs.region_3 }}
           REGION_COUNT: ${{ inputs.region_count }}
           REPLICA_VCORES: ${{ inputs.vcores }}
           ANYPOINT_ENVIRONMENT_NAME: ${{ steps.environment.outputs.name }}
         shell: bash
         run: |
           set -euo pipefail
-          IFS=',' read -r -a selected_targets <<< "$SELECTED_REGIONS"
+          selected_targets=()
+          for target in "$REGION_1" "$REGION_2" "$REGION_3"; do
+            [[ "$target" == "NONE" ]] || selected_targets+=("$target")
+          done
           if [[ "${#selected_targets[@]}" -ne "$REGION_COUNT" ]]; then
             echo "::error::Selected region count does not match region_count."; exit 1
           fi
@@ -293,7 +351,7 @@ jobs:
           echo "CloudHub 2.0 multi-region deployment completed successfully."
           echo "Environment: $ANYPOINT_ENVIRONMENT_NAME (production=$IS_PRODUCTION)"
           echo "Selected region count: ${{ inputs.region_count }}"
-          echo "Selected targets: ${{ inputs.regions }}"
+          echo "Selected targets: ${{ inputs.region_1 }}, ${{ inputs.region_2 }}, ${{ inputs.region_3 }}"
           echo "Each region has one replica; application names are suffixed by region."
           echo "Scheduler execution remains disabled by default (scheduler.enabled=false)."
           echo "Snowflake, SMTP, AWS and UltraMsg values are passed from GitHub Actions Secrets when configured; missing integration values use NOT_CONFIGURED placeholders."
