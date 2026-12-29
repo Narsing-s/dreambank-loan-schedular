@@ -32,12 +32,14 @@ http://www.mulesoft.org/schema/mule/sns http://www.mulesoft.org/schema/mule/sns/
 			</scheduling-strategy>
 		</scheduler>
 		<logger level="INFO" doc:name="Before customer database read" message="Starting read-only fetch of active adult customers from Snowflake."/>
+		<logger level="INFO" doc:name="Beforecustomer database when the user is existed or not" doc:id="a28d402c-baf3-461d-9ae0-a6c6b7092726" message="==============Before customer database when the user is existed or not======"/>
 		<snowflake:select doc:id="357da872-bf6e-414a-a9a1-557c03ee1358" config-ref="Snowflake_Config" doc:name="Retrieve active adult customers data">
 			<snowflake:sql><![CDATA[SELECT *
 FROM BANK_CUSTOMER_DATA
 WHERE STATUS = 'ACTIVE'
   AND DATEOFBIRTH <= DATEADD(YEAR, -18, CURRENT_DATE());]]></snowflake:sql>
 		</snowflake:select>
+		<logger level="INFO" doc:name="After customer database when the user is existed or not" doc:id="7df0dd72-b82c-481e-80e1-61d16f6e6787" message="==============After customer database when the user is existed or not======"/>
 		<logger level="INFO" doc:name="Customer database read result" message="#['Read-only Snowflake fetch completed. Active adult customer count: ' ++ sizeOf(payload)]"/>
 		<choice doc:name="Scheduler execution safety gate">
 			<when expression="#[p('scheduler.enabled') == 'true']">
