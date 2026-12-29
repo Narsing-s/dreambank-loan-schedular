@@ -24,23 +24,26 @@ http://www.mulesoft.org/schema/mule/sns http://www.mulesoft.org/schema/mule/sns/
 	<http:request-config name="HTTP_Request_configuration" doc:name="HTTP Request configuration" doc:id="64303621-9dd8-42d5-94ca-8b813a8d69bc" >
 		<http:request-connection host="${http.requester.host}" />
 	</http:request-config>
-	<configuration-properties doc:name="Configuration properties" doc:id="d0e5d926-43e1-4969-b8dd-d1396bc2ea2e" file="config\local-config.yaml" />
+	<configuration-properties doc:name="Configuration properties" doc:id="d0e5d926-43e1-4969-b8dd-d1396bc2ea2e" file="config/local-config.yaml" />
 	<flow name="loan_schedulerFlow" doc:id="545a075f-4f41-47e1-86bb-f69e0d934bbb" >
 		<scheduler doc:name="Scheduler" doc:id="11b2d4c1-3e33-4ca4-b194-3978926dc842" >
 			<scheduling-strategy >
 				<fixed-frequency frequency="1" timeUnit="HOURS" />
 			</scheduling-strategy>
 		</scheduler>
+		<logger level="INFO" doc:name="Before customer database read" message="Starting read-only fetch of active adult customers from Snowflake."/>
+		<logger level="INFO" doc:name="Beforecustomer database when the user is existed or not" doc:id="a28d402c-baf3-461d-9ae0-a6c6b7092726" message="==============Before customer database when the user is existed or not======"/>
+		<snowflake:select doc:id="357da872-bf6e-414a-a9a1-557c03ee1358" config-ref="Snowflake_Config" doc:name="Retrieve active adult customers data">
+			<snowflake:sql><![CDATA[SELECT *
+FROM BANK_CUSTOMER_DATA
+WHERE STATUS = 'ACTIVE'
+  AND DATEOFBIRTH <= DATEADD(YEAR, -18, CURRENT_DATE());]]></snowflake:sql>
+		</snowflake:select>
+		<logger level="INFO" doc:name="After customer database when the user is existed or not" doc:id="7df0dd72-b82c-481e-80e1-61d16f6e6787" message="==============After customer database when the user is existed or not======"/>
+		<logger level="INFO" doc:name="Customer database read result" message="#['Read-only Snowflake fetch completed. Active adult customer count: ' ++ sizeOf(payload)]"/>
 		<choice doc:name="Scheduler execution safety gate">
 			<when expression="#[p('scheduler.enabled') == 'true']">
 				<logger level="INFO" doc:name="Batch job is started" doc:id="d6cf4110-3571-41bf-8381-933f9ed039a2" message="-----------------------------------Monthly statement API started----------------------------------------" />
-		<logger level="INFO" doc:name="Beforecustomer database when the user is existed or not" doc:id="a28d402c-baf3-461d-9ae0-a6c6b7092726" message="==============Before customer database when the user is existed or not======" />
-		<snowflake:select doc:id="357da872-bf6e-414a-a9a1-557c03ee1358" config-ref="Snowflake_Config" doc:name="retrive active customers data">
-			<snowflake:sql ><![CDATA[SELECT *
-FROM BANK_CUSTOMER_DATA
-WHERE STATUS='ACTIVE';]]></snowflake:sql>
-		</snowflake:select>
-		<logger level="INFO" doc:name="After customer database when the user is existed or not" doc:id="7df0dd72-b82c-481e-80e1-61d16f6e6787" message="==============After customer database when the user is existed or not======"/>
 		<foreach doc:name="For Each" doc:id="5e384358-73ac-4261-bb8f-8daa393e3e03" >
 			<set-variable value="#[payload]" doc:name="customer" doc:id="ee975f58-80cc-4680-8f0f-209acf4bc2d7" variableName="customer" />
 			<set-variable value='#[%dw 2.0&#10;output application/java&#10;&#10;var bal = (vars.customer.BALANCE default 0) as Number&#10;&#10;---&#10;if (bal &gt;= 500000)&#10;    "HOME LOAN"&#10;else if (bal &gt;= 200000)&#10;    "CAR LOAN"&#10;else&#10;    "PERSONAL LOAN"]' doc:name="loanType" doc:id="81fb0f6b-4db4-4755-9e69-8f6472ba34d7" variableName="loanType"/>
