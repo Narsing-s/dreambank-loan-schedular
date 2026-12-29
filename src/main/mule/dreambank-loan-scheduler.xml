@@ -28,7 +28,7 @@ http://www.mulesoft.org/schema/mule/sns http://www.mulesoft.org/schema/mule/sns/
 	<flow name="loan_schedulerFlow" doc:id="545a075f-4f41-47e1-86bb-f69e0d934bbb" >
 		<scheduler doc:name="Scheduler" doc:id="11b2d4c1-3e33-4ca4-b194-3978926dc842" >
 			<scheduling-strategy >
-				<fixed-frequency />
+				<fixed-frequency frequency="1" timeUnit="HOURS" />
 			</scheduling-strategy>
 		</scheduler>
 		<choice doc:name="Scheduler execution safety gate">
@@ -50,15 +50,15 @@ WHERE STATUS='ACTIVE';]]></snowflake:sql>
 FROM LOAN_OFFERS
 WHERE ACCOUNTNUMBER = :accountNumber
 AND LOAN_TYPE = :loanType
-AND STATUS = 'ACTIVE';]]></snowflake:sql>
+AND STATUS = 'ACTIVE'
+AND EXPIRE_DATE > CURRENT_TIMESTAMP();]]></snowflake:sql>
 				<snowflake:input-parameters><![CDATA[#[{
 	"accountNumber": vars.customer.ACCOUNTNUMBER,
 	"loanType": vars.loanType
 }]]]></snowflake:input-parameters>
 			</snowflake:select>
-			<set-variable value="#[payload.OFFER_ID[0]]" doc:name="offerid" doc:id="c0d88367-b73c-407d-af85-918eec571c75" variableName="offerid" />
 			<choice doc:name="Choice" doc:id="f6958f66-b50d-47be-86f7-2bf17e0167db">
-			<when expression="#[sizeOf(payload) == 0 and payload.OFFER_ID[0] == vars.offerid]">
+			<when expression="#[sizeOf(payload) == 0]">
 				<ee:transform doc:name="generate ofers based on the user amount" doc:id="37843ba0-b627-4646-9b0c-c7d97cedcfc9">
 					<ee:message>
 						<ee:set-payload><![CDATA[%dw 2.0
@@ -155,7 +155,7 @@ VALUES
 						</email:send>
 					</route>
 					<route>
-						<set-variable value="#[vars.rootMessage.payload.MOBILENUMBER[0]]" doc:name="mobileNumber" doc:id="41d8e4e3-b53d-434f-8da9-4264de0fe29a" variableName="mobileNumber" />
+						<set-variable value="#[vars.customer.MOBILENUMBER]" doc:name="mobileNumber" doc:id="41d8e4e3-b53d-434f-8da9-4264de0fe29a" variableName="mobileNumber" />
 							<scatter-gather doc:name="Scatter-Gather" doc:id="d6da6cf4-f56b-4062-a0c9-bd9a7d199db8" >
 								<route >
 									<logger level="INFO" doc:name="Before AWS SNS connector" doc:id="8e0fd229-1248-49ab-bfbb-342476649feb" message="=============Before AWS SNS connector=========="/>
@@ -257,63 +257,8 @@ CURRENT_TIMESTAMP()
 				<logger level="INFO" doc:name="End Flow" doc:id="3831924b-fb4f-4292-b1a1-6cd43d8a1734" message="===================End Offer created successfully flow========#[payload]" />
 			</when>
 			<otherwise>
-				<set-variable value="#[vars.customer.MOBILENUMBER as String]" doc:name="mobileNumber" doc:id="43142412-a96b-4078-8d68-1783be2c37c8" variableName="mobileNumber" />
-				<scatter-gather doc:name="Scatter-Gather" doc:id="1fb819d7-d431-4697-9fd3-f3d617da5936" >
-						<route >
-							<logger level="INFO" doc:name="Before AWS SNS connector" doc:id="0c52b9ff-aea0-47ee-8f57-90beef6b7390" message="=============Before AWS SNS connector==========" />
-							<sns:publish doc:name="Publish mesg in to the Simple Notification Service" doc:id="fc49898b-d84d-4618-8e90-811c31129b54" config-ref="Amazon_SNS_configuration" phoneNumber='#["+91" ++ (vars.mobileNumber as String)]'>
-					<sns:message><![CDATA[#[%dw 2.0
-output text/plain
-
-var customer = vars.customer
-
----
-"🏦 Dream Bank
-
-Dear " ++ (customer.FULLNAME default "Customer") ++ ",
-
-You already have an active " ++ (vars.loanType default "Loan") ++ " offer.
-
-Please check your email or visit Dream Bank to view your existing offer.
-
-Account: XXXXXX" ++ customer.ACCOUNTNUMBER[-4 to -1] ++ "
-
-Thank you,
-Dream Bank"]]]></sns:message>
-				</sns:publish>
-							<logger level="INFO" doc:name="SNS Response" doc:id="34cd3330-8690-4d8b-9ef5-5f5142f2ce3e" message="#[payload]" />
-						</route>
-						<route >
-							<logger level="INFO" doc:name="Before Ultramsg service" doc:id="de4aaf52-94ce-4a85-99d9-a0038cbebf53" message="===========Before Ultramsg service===========" />
-							<http:request method="${http.requester.method}" doc:name="Request send to whatsapp assistant" doc:id="4aedab98-c09b-4be3-b41f-82c78bdabbe3" config-ref="HTTP_Request_configuration" path="${http.requester.path}">
-								<http:body><![CDATA[#[%dw 2.0
-output application/x-www-form-urlencoded
-
-var customer = vars.customer
-
----
-{
-    token: p("ultramsg.token"),
-    to: "91" ++ (vars.mobileNumber as String),
-    body:
-"🏦 *Dream Bank*\n\n" ++
-"Hello *" ++ (customer.FULLNAME default "Customer") ++ "*, 👋\n\n" ++
-"ℹ️ Our records show that you already have an *active " ++ (vars.loanType default "Loan") ++ "* offer.\n\n" ++
-"💳 *Account:* XXXXXX" ++ customer.ACCOUNTNUMBER[-4 to -1] ++ "\n\n" ++
-"📧 Please check your registered email or log in to Dream Bank to view your loan details.\n\n" ++
-"If you need any assistance, our support team is always happy to help.\n\n" ++
-"Thank you for banking with *Dream Bank*. 💙"
-}]]]></http:body>
-								<http:query-params><![CDATA[#[output application/json
----
-{
-	token : p("ultramsg.token")
-}]]]></http:query-params>
-							</http:request>
-							<logger level="INFO" doc:name="UltraMsg Response" doc:id="b851c092-583a-4bcf-8117-63f69d003e73" message="#[write(payload,'application/json')]" />
-						</route>
-					</scatter-gather>
-				<logger level="INFO" doc:name="Offer already exists" doc:id="35667e43-831c-4e05-a093-546af8071d24" message="=============End Offer already exists Flow==========#[payload]" />
+				<logger level="INFO" doc:name="Active offer already exists - skip repeat notifications"
+					message="#['Active loan offer already exists for account ending ' ++ (vars.customer.ACCOUNTNUMBER[-4 to -1] default '****') ++ '. Skipping duplicate email, SMS and WhatsApp notifications.']" />
 			</otherwise>
 		</choice>
 		</foreach>
