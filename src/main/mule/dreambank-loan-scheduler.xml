@@ -24,7 +24,7 @@ http://www.mulesoft.org/schema/mule/sns http://www.mulesoft.org/schema/mule/sns/
 	<http:request-config name="HTTP_Request_configuration" doc:name="HTTP Request configuration" doc:id="64303621-9dd8-42d5-94ca-8b813a8d69bc" >
 		<http:request-connection host="${http.requester.host}" />
 	</http:request-config>
-	<configuration-properties doc:name="Configuration properties" doc:id="d0e5d926-43e1-4969-b8dd-d1396bc2ea2e" file="config\local-config.yaml" />
+	<configuration-properties doc:name="Configuration properties" doc:id="d0e5d926-43e1-4969-b8dd-d1396bc2ea2e" file="config/local-config.yaml" />
 	<flow name="loan_schedulerFlow" doc:id="545a075f-4f41-47e1-86bb-f69e0d934bbb" >
 		<scheduler doc:name="Scheduler" doc:id="11b2d4c1-3e33-4ca4-b194-3978926dc842" >
 			<scheduling-strategy >
