@@ -50,7 +50,8 @@ WHERE STATUS='ACTIVE';]]></snowflake:sql>
 FROM LOAN_OFFERS
 WHERE ACCOUNTNUMBER = :accountNumber
 AND LOAN_TYPE = :loanType
-AND STATUS = 'ACTIVE';]]></snowflake:sql>
+AND STATUS = 'ACTIVE'
+AND EXPIRE_DATE > CURRENT_TIMESTAMP();]]></snowflake:sql>
 				<snowflake:input-parameters><![CDATA[#[{
 	"accountNumber": vars.customer.ACCOUNTNUMBER,
 	"loanType": vars.loanType
@@ -154,7 +155,7 @@ VALUES
 						</email:send>
 					</route>
 					<route>
-						<set-variable value="#[vars.rootMessage.payload.MOBILENUMBER[0]]" doc:name="mobileNumber" doc:id="41d8e4e3-b53d-434f-8da9-4264de0fe29a" variableName="mobileNumber" />
+						<set-variable value="#[vars.customer.MOBILENUMBER]" doc:name="mobileNumber" doc:id="41d8e4e3-b53d-434f-8da9-4264de0fe29a" variableName="mobileNumber" />
 							<scatter-gather doc:name="Scatter-Gather" doc:id="d6da6cf4-f56b-4062-a0c9-bd9a7d199db8" >
 								<route >
 									<logger level="INFO" doc:name="Before AWS SNS connector" doc:id="8e0fd229-1248-49ab-bfbb-342476649feb" message="=============Before AWS SNS connector=========="/>
